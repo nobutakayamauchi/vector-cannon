@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Callable, Iterable
 
+from .availability import pause_reason
 from .gateway import GatewayError, PROVIDER_SPECS, OpenAICompatibleGateway, make_gateway
 
 
@@ -54,7 +55,7 @@ class VenueRegistry:
                     provider=provider_id,
                     key_env=spec.key_env,
                     base_url=spec.base_url,
-                    ready=bool(os.getenv(spec.key_env)),
+                    ready=bool(os.getenv(spec.key_env)) and not pause_reason(provider_id),
                     exact_credit_meter=spec.has_exact_credit_meter,
                     catalog_pricing=spec.catalog_pricing_per_token,
                 )
@@ -98,6 +99,8 @@ class EnergyLineRouter:
 
         candidates: list[RouteCandidate] = []
         for provider_id, spec in sorted(PROVIDER_SPECS.items()):
+            if pause_reason(provider_id, target):
+                continue
             ready = bool(os.getenv(spec.key_env))
             if not ready and not include_unarmed:
                 continue
@@ -111,6 +114,8 @@ class EnergyLineRouter:
             for model in models:
                 model_id = str(model.get("id") or "")
                 name = str(model.get("name") or "")
+                if pause_reason(provider_id, model_id):
+                    continue
                 if needle not in model_id.casefold() and needle not in name.casefold():
                     continue
                 if gateway.declared_free_model(model_id):

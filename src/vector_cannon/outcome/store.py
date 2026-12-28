@@ -127,6 +127,8 @@ class Store:
                                     "observed_usd": None, "cost_status": "UNKNOWN", "at": now})
         state["committed_usd"] = str(committed)
         state["in_flight"] = operation_id
+        if state["reason"].startswith("PROVIDER_PAUSED:"):
+            state["reason"] = "OPERATION_RESERVED"
         self.save(state, "OPERATION_RESERVED")
         return operation_id
 
@@ -163,6 +165,8 @@ class Store:
         checks = evidence.get("checks", [])
         integrity = "NOT_SEALED"
         phase, reason = state["phase"], state["reason"]
+        if phase not in TERMINAL and reason.startswith("PROVIDER_PAUSED:"):
+            phase = "PROVIDER_PAUSED"  # Display only. Preserve the exact checkpoint for resume.
         if state["phase"] == "VERIFIED_DONE":
             import hashlib
             try:

@@ -5,8 +5,10 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Protocol
 
+from .availability import ProviderPaused
 from .decision_gate import DecisionGate, DecisionTrace, JudgeError
 from .evidence import AcceptanceCriterion, EvidencePack
+from .gateway import GatewayError
 from .judgment import Judgment, Verdict
 from .repo_launcher import RepositorySession
 
@@ -308,6 +310,9 @@ class AdaptiveOrchestrator:
                     "EXECUTOR_RETURNED_INVALID_RESULT",
                     shot_number,
                 )
+            if str(result.get("stop_reason")).startswith("PROVIDER_PAUSED:"):
+                return AdaptiveRun(AdaptiveState.BLOCKED, tuple(steps), steps[-1].decision.final if steps else None,
+                                   result["stop_reason"], shot_number - 1)
             evidence = EvidencePack.from_launcher_result(
                 job_id=job.job_id,
                 mission=job.mission,
@@ -321,6 +326,9 @@ class AdaptiveOrchestrator:
                     allow_sol=sol_used < job.max_sol_judgments,
                     allow_astra=astra_used < job.max_astra_judgments,
                 )
+            except (GatewayError, ProviderPaused) as exc:
+                return AdaptiveRun(AdaptiveState.BLOCKED, tuple(steps), steps[-1].decision.final if steps else None,
+                                   str(exc), shot_number)
             except JudgeError:
                 return AdaptiveRun(
                     AdaptiveState.BLOCKED,

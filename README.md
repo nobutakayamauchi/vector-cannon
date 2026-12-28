@@ -59,6 +59,14 @@ Codex must already be installed and authenticated. The controller checks its loc
 
 `--step` checkpoints after one external operation. Resuming a completed operation never replays it. If execution was interrupted after reservation but before a recorded return, the session stops as `HUMAN_REQUIRED`; it does **not** guess that nothing happened and fire again. A disconnected CLI does not prove that remote work or billing stopped.
 
+## Pause external work from the host
+
+Set `RTS_PAUSED_PROVIDERS=anthropic,openai` in the host environment before invoking the CLI. Use unique, comma-separated IDs matching `[a-z][a-z0-9_-]{0,63}` without spaces. An empty or invalid value holds all external adapters. Unset the variable to clear the policy after review. A policy change does not recall work already sent.
+
+An OpenAI pause blocks Codex launch. A Google pause covers the Gemini endpoint. A pause of OpenAI, Google or Anthropic also holds indirect gateways, including Vercel evaluation, because the actual upstream is uncertain. You can also pause a gateway directly, e.g. `vercel`. Offline planning, local artifact verification with `--candidate` and status remain available.
+
+An existing outcome session held before reservation reports `PROVIDER_PAUSED`. Use `outcome resume --execute` with the original adapter options after clearance, within the original limits. No alternate judge is selected for a pause. For an in-flight operation, reconcile delivery and cost manually. Legacy catalog access denials and connection failures stop the attempted shot before inference.
+
 ## Dot as the outer supervisor
 
 For new long-running personal workflows, use a contract with:
@@ -124,3 +132,8 @@ See [the design and migration notes](docs/OUTCOME_CONTROL_V1.md) and [dot superv
 ```bash
 pytest -q
 ```
+
+For the issue-triggered Vector Cannon workflow, configure the repository Actions variable
+`RTS_PAUSED_PROVIDERS` before the run. The Fire step passes a nonempty value to the
+model command. An unset or empty GitHub variable leaves the runner default unchanged.
+This cannot cancel a running job or block GitHub's own issue and checkout operations.
