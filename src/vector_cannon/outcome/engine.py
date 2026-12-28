@@ -7,6 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from ..availability import ProviderPaused
 from .adapters import Agent, Judge
 from .model import Contract, ControlError, canonical, changed, copy_snapshot, digest, manifest, money
 from .store import Store, TERMINAL
@@ -227,6 +228,9 @@ class OutcomeEngine:
         evidence = state["evidence"]
         if evidence["contract_hash"] != contract.hash or evidence["snapshot_hash"] != state["snapshot_hash"]:
             raise ControlError("STALE_EVIDENCE")
+        check_available = getattr(self.judges[role], "check_available", None)
+        if check_available:
+            check_available()  # Keep the same role and evidence without reserving a call.
         self.store.reserve(state, role)
         receipt = self.judges[role].decide(contract, evidence, max(0.01, state["deadline"] - time.time()))
         if not isinstance(receipt, dict):
@@ -343,6 +347,8 @@ class OutcomeEngine:
                     else:
                         return self._stop(state, "HUMAN_REQUIRED", "INTERRUPTED_CHECKPOINT_REQUIRES_RECONCILIATION")
             except (ControlError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                if isinstance(exc, ProviderPaused) and state["in_flight"] is None:
+                    return self._stop(state, state["phase"], str(exc))
                 if isinstance(exc, OSError) and state["phase"] == "HANDOFF_PENDING":
                     # Only local publication is retried; the durable checkpoint skips judges/workers.
                     return self._stop(state, "HANDOFF_PENDING", "DOT_HANDOFF_IO_RETRY_REQUIRED")

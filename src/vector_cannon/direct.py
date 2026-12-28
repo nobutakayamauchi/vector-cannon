@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from .availability import require_available
 from .gateway import CreditSnapshot, GatewayError, OpenAICompatibleGateway, make_gateway
 
 DIRECT_SYSTEM_PROMPT = """You are operating inside Vector Cannon direct inference mode.
@@ -85,6 +86,7 @@ class DirectShot:
         if self.gateway is not None and provider != "vercel" and provider != self.gateway.provider_id:
             raise ValueError("provider does not match the injected gateway")
         provider = gateway.provider_id
+        require_available(provider, model)
 
         manual_input = self._manual_per_token(input_price_per_million)
         manual_output = self._manual_per_token(output_price_per_million)

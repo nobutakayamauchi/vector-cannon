@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Protocol
 
+from ..availability import require_available
 from .model import Contract, ControlError, MAX_FILE, canonical, inside, manifest, money, number, strict_json
 from .verify import decision_input, redact, redact_value
 
@@ -100,6 +101,7 @@ class CodexAgent:
         self.model = model
 
     def identity(self) -> dict:
+        require_available("openai", self.model)
         path = Path(self.executable).resolve()
         version = subprocess.run([self.executable, "--version"], capture_output=True, timeout=5, check=False)
         if version.returncode:
@@ -111,6 +113,7 @@ class CodexAgent:
                 "assurance": "LOCAL_ENTRYPOINT_IDENTIFIED_NOT_MODEL_EXECUTION_PROOF"}
 
     def preflight(self, workspace: Path):
+        require_available("openai", self.model)
         help_result = subprocess.run([self.executable, "exec", "--help"], capture_output=True, timeout=5)
         help_text = help_result.stdout.decode(errors="replace")
         if help_result.returncode or any(f not in help_text for f in ("--sandbox", "--json", "--output-last-message", "--output-schema")):
@@ -122,6 +125,7 @@ class CodexAgent:
 
     def execute(self, contract: Contract, workspace: Path, logs: Path, directive: dict,
                 timeout: float, lock_fd: int) -> dict:
+        require_available("openai", self.model)
         # Reuse the already-established output contract, not its completion verdict.
         from ..launcher import REPORT_SCHEMA
         schema, response = logs.parent / (logs.name + ".schema.json"), logs.parent / (logs.name + ".worker.json")
@@ -201,6 +205,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def http_post(endpoint: str, body: dict, timeout: float) -> dict:
     if endpoint not in {GATEWAY + "/evaluate", GATEWAY + "/chat/completions"}:
         raise ControlError("PROVIDER_ENDPOINT_NOT_ALLOWED")
+    require_available("vercel", body.get("model"))
     key = os.environ.get("AI_GATEWAY_API_KEY")
     if not key:
         raise ControlError("AI_GATEWAY_KEY_NOT_CONFIGURED")
@@ -229,7 +234,12 @@ def parsed_choice(choice: Any, probabilities: Any) -> tuple[str, float]:
     return choice, values[choice]
 
 
-class NativeJev:
+class _GatewayJudge:
+    def check_available(self) -> None:
+        require_available("vercel", self.identity()["model"])
+
+
+class NativeJev(_GatewayJudge):
     role = "jev"
 
     def __init__(self, transport=http_post):
@@ -240,6 +250,7 @@ class NativeJev:
                 "assurance": "DOCUMENTED_API_LIVE_CONNECTION_NOT_ASSERTED"}
 
     def decide(self, contract: Contract, evidence: dict, timeout: float) -> dict:
+        self.check_available()
         result = self.transport(GATEWAY + "/evaluate", {
             "model": "typesafe-ai/jev", "state": decision_input(contract, evidence),
             "questions": {"next": {"type": "choice", "instructions": "Choose the next control action. "
@@ -265,7 +276,7 @@ class NativeJev:
         return receipt
 
 
-class TextJudge:
+class TextJudge(_GatewayJudge):
     """Sol/Astra are operator-configured roles, not assumed public model IDs."""
     def __init__(self, role: str, model: str, transport=http_post):
         if role not in {"sol", "astra"} or not isinstance(model, str) or not model.strip():
@@ -277,6 +288,7 @@ class TextJudge:
                 "endpoint": GATEWAY + "/chat/completions", "assurance": "UNVERIFIED_UNTIL_REQUEST_RETURNS"}
 
     def decide(self, contract: Contract, evidence: dict, timeout: float) -> dict:
+        self.check_available()
         result = self.transport(GATEWAY + "/chat/completions", {
             "model": self.model, "max_tokens": 300, "stream": False,
             "messages": [{"role": "system", "content": "Select one action from ACCEPT, REPAIR, ESCALATE, HUMAN_REQUIRED. "

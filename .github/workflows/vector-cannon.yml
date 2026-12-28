@@ -84,6 +84,7 @@ jobs:
         id: fire
         continue-on-error: true
         env:
+          HOST_PROVIDER_PAUSE: ${{ vars.RTS_PAUSED_PROVIDERS }}
           AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -94,6 +95,10 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           set -u
+          # GitHub expands an unset repository variable to an empty string.
+          if [[ -n "$HOST_PROVIDER_PAUSE" ]]; then
+            export RTS_PAUSED_PROVIDERS="$HOST_PROVIDER_PAUSE"
+          fi
           args=(
             --provider '${{ steps.shot.outputs.provider }}'
             --model '${{ steps.shot.outputs.model }}'

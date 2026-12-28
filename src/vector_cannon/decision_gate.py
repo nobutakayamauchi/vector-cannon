@@ -6,8 +6,10 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Protocol
 
+from .availability import ProviderPaused
 from .direct import DirectShot
 from .evidence import EvidencePack
+from .gateway import GatewayError
 from .judgment import JUDGMENT_JSON_SCHEMA, Judgment, Verdict
 
 
@@ -183,8 +185,8 @@ class DecisionGate:
     def _call(judge: Judge, evidence: EvidencePack) -> Judgment:
         try:
             result = judge.judge(evidence)
-        except JudgeError:
-            raise
+        except (JudgeError, ProviderPaused, GatewayError):
+            raise  # A provider hold is never a malformed judgment to escalate.
         except Exception as exc:
             raise JudgeError(f"{judge.name} judge failed") from exc
         if not isinstance(result, Judgment):

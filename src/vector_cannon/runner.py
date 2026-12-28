@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from .availability import require_available
 from .gateway import CreditSnapshot, GatewayError, OpenAICompatibleGateway, make_gateway
 from .repo_tools import RepositoryReader
 
@@ -99,6 +100,7 @@ class VectorCannon:
         if self.gateway is not None and provider != "vercel" and provider != self.gateway.provider_id:
             raise ValueError("provider does not match the injected gateway")
         provider = gateway.provider_id
+        require_available(provider, model)
         prompt = prompt_file.read_text(encoding="utf-8")
         reader = RepositoryReader(repository)
         tools = reader.tool_schema()

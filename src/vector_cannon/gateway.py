@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import urllib.error
@@ -8,9 +9,15 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from .availability import require_available
+
 
 class GatewayError(RuntimeError):
     """Raised when a Vector Cannon provider returns an error."""
+
+
+class _CatalogUnavailable(GatewayError):
+    """The provider explicitly lacks a model catalog."""
 
 
 @dataclass(frozen=True)
@@ -83,6 +90,7 @@ class OpenAICompatibleGateway:
         return self.spec.has_exact_credit_meter
 
     def _request(self, method: str, path: str, payload: dict[str, Any] | None = None, *, auth: bool = True) -> dict[str, Any]:
+        require_available(self.provider_id, (payload or {}).get("model"))
         if auth and not self.api_key:
             raise GatewayError(f"Missing {self.spec.key_env} for provider '{self.provider_id}'.")
         headers = {"Accept": "application/json", "User-Agent": "vector-cannon/0.1"}
@@ -99,10 +107,11 @@ class OpenAICompatibleGateway:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 raw = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
-            raise GatewayError(f"{self.provider_id} HTTP {exc.code}: {body[:1000]}") from exc
-        except urllib.error.URLError as exc:
-            raise GatewayError(f"{self.provider_id} connection failed: {exc}") from exc
+            if method == "GET" and path == "/models" and exc.code in (404, 405):
+                raise _CatalogUnavailable("Model discovery unavailable.") from None
+            raise GatewayError(f"{self.provider_id} HTTP {exc.code}. Check delivery before retry.") from None
+        except (OSError, http.client.HTTPException, UnicodeDecodeError):
+            raise GatewayError("Connection interrupted. Check delivery before retry.") from None
         try:
             decoded = json.loads(raw)
         except json.JSONDecodeError as exc:
@@ -127,7 +136,7 @@ class OpenAICompatibleGateway:
     def find_model(self, model_id: str) -> dict[str, Any] | None:
         try:
             models = self.list_models()
-        except GatewayError:
+        except _CatalogUnavailable:
             return None
         return next((model for model in models if model.get("id") == model_id), None)
 

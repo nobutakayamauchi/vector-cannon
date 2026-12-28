@@ -266,6 +266,7 @@ def run_repo_ticket(
             state("NOT_STARTED", "DRY_RUN")
             return _safe_json(result)
 
+        adapter.check_available()
         with _Lock(_lock_path or Path.home() / ".vector-cannon" / "launcher.lock") as lock:
             prospective.mkdir(parents=True, exist_ok=False, mode=0o700)
             run_dir = prospective

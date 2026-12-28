@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from .availability import require_available
 from .inference_meter import load_snapshots, summarize_inference
 from .repo_tools import SECRET_PATTERNS
 
@@ -279,6 +280,10 @@ class CodexCLI:
             prefix += ["--enable", "use_legacy_landlock"]
         return prefix
 
+    def check_available(self) -> None:
+        if not self.simulated:
+            require_available("openai")
+
     def help_argv(self) -> list[str]:
         return [*self._prefix(), "exec", "--help"]
 
@@ -480,6 +485,7 @@ def run_ticket(data: dict[str, Any], *, repo: Path, w02_patch: Path,
         if not execute:
             state("NOT_STARTED", "DRY_RUN")
             return _safe_json(result)
+        adapter.check_available()
         with _Lock(_lock_path or Path.home() / ".vector-cannon" / "launcher.lock") as lock:
             prospective.mkdir(parents=True, exist_ok=False, mode=0o700)
             run_dir = prospective

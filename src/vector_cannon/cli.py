@@ -8,6 +8,7 @@ from dataclasses import asdict
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from .availability import pause_reason
 from .adaptive import AdaptiveOrchestrator, AdaptiveState, JobSpec, RepositoryShotExecutor
 from .decision_gate import DecisionGate, DirectShotJudge
 from .direct import DirectShot
@@ -183,7 +184,8 @@ def _doctor(args: argparse.Namespace) -> int:
     rows = []
     for provider_id, spec in sorted(PROVIDER_SPECS.items()):
         configured = bool(os.getenv(spec.key_env))
-        rows.append({"provider": provider_id, "status": "READY" if configured else "UNARMED", "key_env": spec.key_env, "base_url": spec.base_url, "exact_credit_meter": spec.has_exact_credit_meter, "live_catalog_pricing": spec.catalog_pricing_per_token})
+        status = "PAUSED" if pause_reason(provider_id) else "READY" if configured else "UNARMED"
+        rows.append({"provider": provider_id, "status": status, "key_env": spec.key_env, "base_url": spec.base_url, "exact_credit_meter": spec.has_exact_credit_meter, "live_catalog_pricing": spec.catalog_pricing_per_token})
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
     else:
@@ -199,7 +201,8 @@ def _venues(args: argparse.Namespace) -> int:
     else:
         print("RESOURCE SCAN")
         for row in rows:
-            print(f"{'READY' if row.ready else 'UNARMED'}\t{row.provider}\tkey={row.key_env}\t{row.base_url}")
+            status = "PAUSED" if pause_reason(row.provider) else "READY" if row.ready else "UNARMED"
+            print(f"{status}\t{row.provider}\tkey={row.key_env}\t{row.base_url}")
         print("ENERGY LINE — AVAILABLE LANES IDENTIFIED")
     return 0
 
